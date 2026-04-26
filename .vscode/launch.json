@@ -1,0 +1,30 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug with OpenOCD (STM32F072RB)",
+            "cwd": "${workspaceFolder}",
+            "executable": "./build/new_scheduler.elf",
+            "svdFile": "${workspaceFolder}/STM32F0x2.svd",
+            "request": "launch",
+            "type": "cortex-debug",
+            "servertype": "openocd",
+            "preLaunchCommands": [
+                "set substitute-path /mnt/c/ C:/"
+            ],
+            "configFiles": [
+                "interface/stlink.cfg",
+                "target/stm32f0x.cfg"
+            ],
+            "showDevDebugOutput": "raw",       // change to raw temporarily to see errors
+            "breakAfterReset": false,
+            "hardwareBreakpoints": {
+                "enabled": true,
+                "limit": 4
+            },
+            "openOCDLaunchCommands": [
+                "adapter speed 950"
+            ]
+        }
+    ]
+}

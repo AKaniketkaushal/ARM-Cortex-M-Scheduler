@@ -1,0 +1,2 @@
+/mnt/c/New folder/new_scheduler/Core/Src/stm32f0xx_it.c:72:6:NMI_Handler	8	static
+/mnt/c/New folder/new_scheduler/Core/Src/stm32f0xx_it.c:132:6:USART2_IRQHandler	8	static

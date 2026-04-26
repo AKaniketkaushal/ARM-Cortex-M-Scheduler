@@ -1,0 +1,4 @@
+C:/New folder/new_scheduler/Core/my_os/os_port.c:9:6:systick_init	8	static
+C:/New folder/new_scheduler/Core/my_os/os_port.c:17:6:SysTick_Handler	8	static
+C:/New folder/new_scheduler/Core/my_os/os_port.c:26:29:PendSV_Handler	0	static
+C:/New folder/new_scheduler/Core/my_os/os_port.c:62:29:SVC_Handler	0	static

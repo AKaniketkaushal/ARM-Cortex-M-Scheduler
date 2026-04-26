@@ -1,0 +1,3 @@
+/mnt/c/New folder/new_scheduler/Core/my_os/os_port.c:7:6:systick_init	8	static
+/mnt/c/New folder/new_scheduler/Core/my_os/os_port.c:16:29:PendSV_Handler	0	static
+/mnt/c/New folder/new_scheduler/Core/my_os/os_port.c:52:29:SVC_Handler	0	static
