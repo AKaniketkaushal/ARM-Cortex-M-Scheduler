@@ -1,6 +1,6 @@
 ﻿# ARM-Cortex-M-Scheduler
 
-A custom round-robin scheduler for STM32F072 (ARM Cortex-M0) built without a full RTOS.
+A custom task scheduler for STM32F072 (ARM Cortex-M0) built to understand the exception-driven context switching internals of the rtos. This project is actively evolving — new scheduling features, synchronization primitives, and hardware support are added incrementally as the underlying concepts are explored and validated.
 
 This project demonstrates how to build a tiny task scheduler on Cortex-M using:
 
@@ -9,6 +9,28 @@ This project demonstrates how to build a tiny task scheduler on Cortex-M using:
 - `SVC` to start the first task
 - statically allocated task stacks and TCBs
 - UART output to observe task execution
+
+# Why this project is built
+
+FreeRTOS and Zephyr are used widely in embedded systems, but their codebases are large enough that following what actually happens at the register level is non-trivial. This project builds a scheduler piece by piece — from raw SysTick and PendSV wiring — to understand exactly what an RTOS kernel does under the hood.
+
+Current state: a working round-robin scheduler with task delay support.
+
+## 🧠 Target Hardware
+
+- **MCU:** STM32F072xB  
+- **Core:** ARM Cortex-M0  
+- **System Clock:** HSI48 (48 MHz)  
+- **Debug UART:** USART2 (PA2/PA3) @ 115200 baud  
+
+---
+
+## 🛠️ Toolchain
+
+- **Compiler:** `arm-none-eabi-gcc`  
+- **Build System:** CMake  
+- **Code Generation:** STM32CubeMX (for peripheral initialization & project structure)  
+- **Debugging:** OpenOCD + ST-Link (via VS Code Cortex-Debug extension)
 
 ## What This Project Does
 
@@ -23,12 +45,24 @@ The current demo:
 - uses a simple software mutex demo around UART printing
 - supports `os_delay()` for task blocking
 
-## Target
+## Project Layout
 
-- MCU: `STM32F072xB`
-- Core: `ARM Cortex-M0`
-- System clock in demo: `HSI48`
-- UART demo output: `USART2` on `PA2`/`PA3`
+```text
+Core/
+  Src/
+    main.c
+    stm32f0xx_it.c
+    stm32f0xx_hal_msp.c
+    uart.c
+  my_os/
+    os.c
+    os.h
+    os_port.c
+Drivers/
+cmake/
+startup_stm32f072xb.s
+STM32F072XX_FLASH.ld
+```
 
 ## Scheduler Architecture
 
@@ -46,9 +80,9 @@ Exception flow:
 4. `SysTick_Handler()` updates software delay counters and requests a context switch.
 5. `PendSV_Handler()` saves the current task context, selects the next runnable task, restores its context, and resumes execution.
 
-## Round-Robin Logic
+## Scheduler Logic
 
-Tasks are linked in a circular list.
+At this current stage the round robin logic is used for switching between the tasks using the circular linked list.
 
 - `create_task()` inserts each task into the task ring.
 - `schedule_next()` advances to the next task.
@@ -82,7 +116,36 @@ Important properties of the current implementation:
 - task stacks are provided by the application
 - the initial exception frame is built manually in `init_task_stack()`
 
-## Demo Threads
+## Tick Timing
+
+In the current code:
+
+- `SysTick` reload is set to `48000`
+- with a `48 MHz` clock, this is about a `1 ms` hardware tick
+- the scheduler updates delay counters and pends `PendSV` every `5` SysTicks
+
+So `os_delay(200)` is approximately `1 second` with the current demo timing.
+
+## UART Layer
+
+The ST HAL relies on SysTick internally, which conflicts with the scheduler's tick source. A custom register-level UART driver in Core/Src/uart.c avoids this dependency
+
+Current behavior:
+
+- direct register-level USART configuration
+- blocking polling transmit
+- simple timeout checks
+- optional DMA helper routines are present for future extension
+
+Demo UART settings:
+
+- peripheral: `USART2`
+- baud rate: `115200`
+- pins: `PA2` TX, `PA3` RX
+
+
+
+## Current Demo
 
 The current demo lives in `Core/Src/main.c`.
 
@@ -99,6 +162,15 @@ Each thread:
 - releases the mutex
 - calls `os_delay(200)`
 
+The demo includes a very small mutex emulator in `main.c`.
+
+It protects the critical section using:
+
+- `__disable_irq()`
+- `__enable_irq()`
+
+This is fine for a simple educational demo, but it is not a full RTOS mutex implementation.
+
 The UART output should look similar to:
 
 ```text
@@ -111,44 +183,6 @@ Thread2 running
 Thread3 running
 ...
 ```
-
-## Tick Timing
-
-In the current code:
-
-- `SysTick` reload is set to `48000`
-- with a `48 MHz` clock, this is about a `1 ms` hardware tick
-- the scheduler updates delay counters and pends `PendSV` every `5` SysTicks
-
-So `os_delay(200)` is approximately `1 second` with the current demo timing.
-
-## UART Layer
-
-UART support is implemented in `Core/Src/uart.c`.
-
-Current behavior:
-
-- direct register-level USART configuration
-- blocking polling transmit
-- simple timeout checks
-- optional DMA helper routines are present for future extension
-
-Demo UART settings:
-
-- peripheral: `USART2`
-- baud rate: `115200`
-- pins: `PA2` TX, `PA3` RX
-
-## Mutex Demo
-
-The demo includes a very small mutex emulator in `main.c`.
-
-It protects the critical section using:
-
-- `__disable_irq()`
-- `__enable_irq()`
-
-This is fine for a simple educational demo, but it is not a full RTOS mutex implementation.
 
 ## Build
 
@@ -192,24 +226,13 @@ If you build the project in WSL and debug from Windows VS Code, the launch confi
 ]
 ```
 
-## Project Layout
+## 📚 Key Learnings
 
-```text
-Core/
-  Src/
-    main.c
-    stm32f0xx_it.c
-    stm32f0xx_hal_msp.c
-    uart.c
-  my_os/
-    os.c
-    os.h
-    os_port.c
-Drivers/
-cmake/
-startup_stm32f072xb.s
-STM32F072XX_FLASH.ld
-```
+- Cortex-M exception model (SVC, PendSV, SysTick)
+- Manual stack frame initialization
+- PSP vs MSP usage in thread mode
+- Cooperative vs preemptive scheduling trade-offs
+- Interrupt-safe critical sections
 
 ## Limitations
 
@@ -223,13 +246,14 @@ Current limitations of the scheduler:
 - UART printing is blocking and can affect timing
 - timing constants are hard-coded in the demo
 
-## Why This Project Is Useful
+## Roadmap
 
-This project is a good learning reference for:
-
-- Cortex-M exception-driven context switching
-- `MSP` vs `PSP`
-- manual task stack initialization
-- basic round-robin task scheduling
-- software delays in a tiny scheduler
-- bare-metal multitasking concepts without a full RTOS
+Things being actively worked on or planned next:
+- [x] Round-robin scheduling
+- [x] Task delay support (`os_delay()`)
+- [x] Custom UART driver
+- [ ] Stack high-watermark monitoring
+- [ ] Priority-based scheduling
+- [ ] Proper blocking mutex / binary semaphore
+- [ ] Configurable tick rate via `os_config.h`
+- [ ] Semaphore support
